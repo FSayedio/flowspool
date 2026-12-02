@@ -2,8 +2,8 @@
 
 `up` and `down` are run by flowspool-gateway.service as root. Devices on the
 LAN interface get an address and DNS from dnsmasq, and their traffic is
-forwarded to the uplink with address translation. Nothing is filtered, blocked
-or rewritten. See DECISIONS.md ("Gateway mode") for each step and why.
+forwarded to the uplink with address translation. See DECISIONS.md
+("Gateway mode") for each step and why.
 
 Everything that touches the system goes through a `System` object, so the
 order of steps, and the undoing of them, can be tested without root.

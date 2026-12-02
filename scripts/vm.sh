@@ -23,8 +23,9 @@ case "${1:-}" in
   deploy)
     COPYFILE_DISABLE=1 tar --no-xattrs -C "$HERE" \
       --exclude .git --exclude .venv --exclude .pytest_cache --exclude .ruff_cache \
-      --exclude __pycache__ --exclude '*.egg-info' --exclude probe/flowspool-probe \
-      --exclude '*.dSYM' --exclude '*.pcap' --exclude '*.pcapng' -cf - . |
+      --exclude __pycache__ --exclude '*.egg-info' --exclude '*.dSYM' \
+      --exclude probe/flowspool-probe --exclude probe/flowspool-probe-sanitize \
+      --exclude '*.pcap' --exclude '*.pcapng' -cf - . |
       limactl shell "$NAME" sh -c 'rm -rf ~/flowspool && mkdir -p ~/flowspool && tar -C ~/flowspool -xf -'
     echo "Copied to ~/flowspool in the VM."
     ;;

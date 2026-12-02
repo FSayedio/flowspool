@@ -15,7 +15,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from flowspool.server import serve
 
     config = load_config(args.config)
-    return asyncio.run(serve(config))
+    return asyncio.run(serve(config, drop_capabilities=True))
 
 
 def _cmd_watch(args: argparse.Namespace) -> int:

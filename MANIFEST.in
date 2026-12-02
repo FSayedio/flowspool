@@ -8,6 +8,6 @@ graft probe
 graft systemd
 graft config
 graft vm
-exclude probe/flowspool-probe
+exclude probe/flowspool-probe probe/flowspool-probe-sanitize
 prune probe/flowspool-probe.dSYM
 global-exclude __pycache__ *.py[cod] *.pcap *.pcapng *.cap *.o .DS_Store

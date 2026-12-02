@@ -18,6 +18,7 @@ from pathlib import Path
 
 from flowspool import __version__
 from flowspool.config import Config
+from flowspool.privileges import drop_all_capabilities
 from flowspool.snapshot import SnapshotError, parse_line, summarize
 
 LINE_LIMIT = 64 * 1024 * 1024
@@ -109,8 +110,14 @@ class SnapshotServer:
         os.replace(temporary, self.status_path)
 
 
-async def run_probe(command: list[str], server: SnapshotServer) -> None:
-    """Start the probe and publish its lines until it stops."""
+async def run_probe(
+    command: list[str], server: SnapshotServer, drop_capabilities: bool = False
+) -> None:
+    """Start the probe and publish its lines until it stops.
+
+    With drop_capabilities, this process gives up its capabilities once the
+    probe has started (the service does this; tests leave it off).
+    """
     try:
         process = await asyncio.create_subprocess_exec(
             *command, stdout=asyncio.subprocess.PIPE, stderr=None, limit=LINE_LIMIT
@@ -118,6 +125,9 @@ async def run_probe(command: list[str], server: SnapshotServer) -> None:
     except OSError as error:
         raise ProbeFailed(f"cannot start {command[0]}: {error.strerror}") from None
     server.probe_pid = process.pid
+    if drop_capabilities:
+        # The probe has what it needs; this process never starts another one.
+        drop_all_capabilities()
     assert process.stdout is not None
     try:
         while True:
@@ -143,7 +153,7 @@ async def run_probe(command: list[str], server: SnapshotServer) -> None:
                 await process.wait()
 
 
-async def serve(config: Config) -> int:
+async def serve(config: Config, drop_capabilities: bool = False) -> int:
     """Run until stopped by a signal (exit 0) or until the probe fails (exit 1)."""
     Path(config.run_dir).mkdir(parents=True, exist_ok=True)
     server = SnapshotServer(config.socket_path, config.status_path)
@@ -155,7 +165,9 @@ async def serve(config: Config) -> int:
     for signo in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signo, stop.set)
 
-    probe = asyncio.create_task(run_probe(config.probe_command(__version__), server))
+    probe = asyncio.create_task(
+        run_probe(config.probe_command(__version__), server, drop_capabilities)
+    )
     stopper = asyncio.create_task(stop.wait())
     try:
         await asyncio.wait({probe, stopper}, return_when=asyncio.FIRST_COMPLETED)

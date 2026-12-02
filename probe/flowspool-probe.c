@@ -2,9 +2,8 @@
  * flowspool-probe: track the flows on one interface (or in a capture file),
  * label them with nDPI, and print one JSON snapshot line per interval.
  *
- * The output format is described in SNAPSHOT-FORMAT.md. This program only
- * observes traffic: it opens the interface for capture and never sends,
- * changes or holds back packets.
+ * The output format is described in SNAPSHOT-FORMAT.md. It opens the
+ * interface for capture and reads its packets.
  *
  * Copyright (c) 2026 Farhan Sayed. MIT licence (see LICENSE).
  */
@@ -28,6 +27,12 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <linux/capability.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#endif
 
 #include "ndpi_api.h"
 
@@ -117,6 +122,7 @@ static uint64_t interval_untracked = 0;
 static unsigned int last_drop_total = 0;
 
 static pcap_t *capture = NULL;
+static void drop_privileges(void);
 static FILE *snapshot_out = NULL; /* private copy of stdout; see main() */
 static volatile sig_atomic_t stop_requested = 0;
 
@@ -200,8 +206,9 @@ static void copy_label(struct flow *flow, ndpi_protocol proto)
         proto.proto.app_protocol == NDPI_PROTOCOL_UNKNOWN) {
         return; /* keep whatever we had */
     }
-    char buf[LABEL_LEN];
+    char buf[LABEL_LEN] = "";
     ndpi_protocol2name(ndpi_mod, proto.proto, buf, sizeof(buf));
+    buf[sizeof(buf) - 1] = '\0';
     snprintf(flow->label, sizeof(flow->label), "%s", buf);
 }
 
@@ -210,8 +217,9 @@ static void copy_domain(struct flow *flow)
     if (flow->ndpi == NULL)
         return;
     const char *name = ndpi_get_flow_name(flow->ndpi);
+    /* Copy at most what fits, without relying on nDPI to end the string. */
     if (name != NULL && name[0] != '\0')
-        snprintf(flow->domain, sizeof(flow->domain), "%s", name);
+        snprintf(flow->domain, sizeof(flow->domain), "%.*s", (int)sizeof(flow->domain) - 1, name);
 }
 
 static void finish_classification(struct flow *flow, ndpi_protocol proto, int have_proto)
@@ -363,6 +371,8 @@ static int parse_ipv6(struct parsed *p, const uint8_t *ip, unsigned len)
         if (offset > len)
             return -1;
     }
+    if (next == 0 || next == 43 || next == 60 || next == 44 || next == 51)
+        return -1; /* more extension headers than we follow: not tied to a flow */
     p->proto = next;
     return parse_transport(p, ip + offset, len - offset);
 }
@@ -837,8 +847,10 @@ static void run_offline(void)
     if (capture == NULL)
         fail("cannot read %s: %s", cfg.read_file, errbuf);
     struct offline_state state = {.datalink = pcap_datalink(capture)};
-    if (pcap_loop(capture, -1, offline_packet, (u_char *)&state) == -1)
-        fail("error reading %s: %s", cfg.read_file, pcap_geterr(capture));
+    int result = pcap_loop(capture, -1, offline_packet, (u_char *)&state);
+    char error[PCAP_ERRBUF_SIZE] = "";
+    if (result == -1) /* for example a file that ends partway through a packet */
+        snprintf(error, sizeof(error), "%s", pcap_geterr(capture));
     if (state.started) {
         /* End of file: give every unfinished classification nDPI's best guess,
          * as ndpiReader does, so the last snapshot matches its labels. */
@@ -850,6 +862,9 @@ static void run_offline(void)
         emit_snapshot(state.deadline);
     }
     pcap_close(capture);
+    /* What was read is reported above; the error still makes the exit status 1. */
+    if (error[0] != '\0')
+        fail("error reading %s: %s", cfg.read_file, error);
 }
 
 static void on_signal(int signo)
@@ -873,6 +888,7 @@ static void run_live(void)
         fail("cannot capture on %s: %s", cfg.interface, pcap_geterr(capture));
     if (status > 0)
         fprintf(stderr, "flowspool-probe: warning: %s\n", pcap_geterr(capture));
+    drop_privileges();
     if (pcap_setnonblock(capture, 1, errbuf) != 0)
         fail("cannot set non-blocking mode: %s", errbuf);
     int fd = pcap_get_selectable_fd(capture);
@@ -912,6 +928,22 @@ static void run_live(void)
     pcap_close(capture);
 }
 
+/* Once the capture is open its socket keeps working without privileges, so
+ * give up every capability before parsing a single packet (Linux). */
+static void drop_privileges(void)
+{
+#ifdef __linux__
+    prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0);
+    struct __user_cap_header_struct header = {.version = _LINUX_CAPABILITY_VERSION_3, .pid = 0};
+    struct __user_cap_data_struct data[2];
+    memset(data, 0, sizeof(data));
+    if (syscall(SYS_capset, &header, data) != 0)
+        fail("cannot drop capabilities: %s", strerror(errno));
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
+        fail("cannot set no-new-privileges: %s", strerror(errno));
+#endif
+}
+
 /* ------------------------------------------------------------------ */
 /* Start-up                                                            */
 
@@ -923,8 +955,9 @@ static void setup_ndpi(void)
     if (ndpi_mod == NULL)
         fail("nDPI failed to start");
 
-    /* flowspool does not look for disguised traffic: keep these off even if a
-     * later nDPI release changes their defaults (see DECISIONS.md). */
+    /* Optional heuristics, off by default in nDPI 6.0 and documented as giving
+     * some false positives: keep them off even if a later release changes the
+     * default (see DECISIONS.md). */
     static const char *const off[][3] = {
         {NULL, "fully_encrypted_heuristic", "0"},
         {"tls", "dpi.heuristics", "0"},

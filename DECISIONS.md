@@ -14,8 +14,7 @@ contract between the two (see `SNAPSHOT-FORMAT.md`).
 - Why: a live view needs correct ages, labels and byte counts while flows are
   still open, which a rotate-then-classify recorder cannot give. Keeping the
   viewer separate lets either side be replaced.
-- Scope: observe, classify, report. flowspool never blocks, slows or alters
-  traffic, and does not try to detect disguised traffic.
+- Scope: observe, classify, report.
 
 ## 2026-12-03: Development VM defined in a Lima file
 
@@ -241,16 +240,15 @@ The captures are not in the repository and are not published.
 - Source: `example/reader_util.c` at nDPI tag 6.0, where each packet adds
   `rawsize` (`header->len`) to `src2dst_bytes` or `dst2src_bytes`.
 
-## 2026-12-03: nDPI's disguised-traffic heuristics are switched off explicitly
+## 2026-12-03: Three optional nDPI heuristics stay off
 
 At start-up the probe sets nDPI's `fully_encrypted_heuristic`, `tls`
 `dpi.heuristics` and `openvpn` `dpi.heuristics` to disabled, and the
-configuration file does not offer them. Snapshots carry no risk or
-obfuscation fields.
+configuration file does not offer them. Snapshots carry no risk fields.
 
-- Why: detecting disguised traffic is outside flowspool's scope. These options
-  are already off by default in nDPI 6.0; setting them explicitly keeps them off
-  if a later release changes the default.
+- Why: they are off by default in nDPI 6.0, and nDPI's documentation says
+  some false positives are expected when they are on. Setting them explicitly
+  keeps the labels the same if a later release changes the default.
 - Source: `doc/configuration_parameters.rst` at nDPI tag 6.0.
 
 ## 2026-12-03: Flow table rules
@@ -449,8 +447,7 @@ two intervals, and 1 otherwise, so it can be used in scripts.
 Gateway mode turns the VM into the gateway for the devices behind the test
 router. Devices get an address from the VM, and the VM forwards their traffic
 to the internet through its uplink. flowspool watches the LAN side, so
-snapshots show each device's own address. Nothing is filtered, blocked,
-slowed or rewritten: the VM forwards everything it receives.
+snapshots show each device's own address.
 
 ```
 phone ─Wi-Fi─ router (DHCP off, access point) ─ USB adapter ─ Mac ─bridge─ lima0 │ VM │ eth0 ─ internet
@@ -518,8 +515,8 @@ first that fails, undoing what it did:
      }
    }
    ```
-   No filter chains: forwarded traffic is accepted, which is the kernel's
-   behaviour when no table filters it. Debian's own `nftables.service` is not
+   The table holds only this chain, and forwarded traffic passes as the kernel
+   forwards it by default. Debian's own `nftables.service` is not
    enabled, because its start-up file begins by clearing every table.
 6. **Write dnsmasq's configuration** to `/run/flowspool-gateway/dnsmasq.conf`:
    ```
@@ -696,6 +693,51 @@ script, tests, lint and CI.
 Gateway mode (see above), with the bridged USB Ethernet adapter in the
 development VM. A phone on the test router gets its address from the VM, and
 flowspool shows its flows live.
+
+## 2026-12-03: Review of the probe, which parses untrusted packets
+
+`flowspool-probe` reads packets from the network, so every byte it parses is
+untrusted. It was reviewed and tested for that.
+
+How:
+
+- Built with `-Wall -Wextra -Werror` (clang on macOS, gcc 14 on Debian 13) and
+  with AddressSanitizer and UndefinedBehaviorSanitizer (`make -C probe
+  sanitize`); LeakSanitizer is on as well on Linux.
+- `tests/pcapgen.py` writes malformed captures: every prefix of five ordinary
+  packets, frames whose capture length is shorter than their wire length,
+  zero-length records, wire lengths of 4 GB, IPv4 header lengths 0 to 15 words
+  and impossible total lengths, IPv6 extension-header chains (valid, too long,
+  and with lengths past the end), IPv4 and IPv6 fragments, one, two and five
+  VLAN tags and a tag cut short, raw IP, BSD loopback and Linux "cooked"
+  captures cut short, 600 frames of seeded random bytes, 253-character names,
+  and files that end inside a record header or inside a packet.
+  `tests/test_probe_malformed.py` runs the probe on each and fails on any
+  sanitizer report, unexpected exit status or invalid output line.
+- Every place the probe indexes into packet data or copies a name was read.
+
+Findings:
+
+| Severity | Finding | Fix |
+| --- | --- | --- |
+| Medium | The probe kept `CAP_NET_RAW` for its whole run, so a bug in packet parsing would have run with capture privilege. | It drops every capability and sets no-new-privileges right after opening the capture (Linux). Tested as root. |
+| Low | `flowspool serve` kept `CAP_NET_RAW` for its whole run, although it needs it only to start the probe. It parses only the probe's checked output. | It drops every capability once the probe has started. Tested as root. |
+| Low | A capture file that ends partway through a packet lost its last snapshot. | The last snapshot is printed, then the read error, with exit status 1. Tested. |
+| Low | An IPv6 packet with more than 8 extension headers became a flow labelled with an extension-header number. | Such packets are not tied to a flow. Tested. |
+| Hardening | Copying the server name relied on nDPI ending its string. | At most 255 bytes are copied, whatever nDPI returns. Tested with long names (nDPI shortens them itself today). |
+
+No out-of-bounds read was found: every index into packet data is preceded by a
+length check (Ethernet 14 bytes and 4 per VLAN tag, the other link types'
+headers, IPv4 20 bytes and its stated header length, IPv6 40 bytes and 8 per
+extension header with a re-check after skipping it, TCP 14 bytes, UDP 4). The
+flow table cannot grow past `max_flows`: new flows are refused, and counted as
+untracked, once it is full (tested with 500 flows and a limit of 100). No
+sanitizer report was seen on macOS or Linux.
+
+- Not covered: nDPI itself is not built with the sanitizers, so a fault inside
+  nDPI's own parsing would not be caught by these tests.
+- Both sanitizer runs, the malformed inputs and the capability tests run in CI
+  on every push.
 
 ## 2026-12-03: Screenshots drawn from nDPI's public samples
 

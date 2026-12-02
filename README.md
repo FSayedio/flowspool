@@ -19,14 +19,12 @@ which replays capture files.
 
 ![flowspool watch printing a summary line every 10 seconds](https://raw.githubusercontent.com/FSayedio/flowspool/main/docs/screenshots/watch.svg)
 
-## What it does and does not do
+## What it does
 
 - **Does:** track every flow on one interface; label it with nDPI 6.0
   (such as `TLS.YouTube`, `QUIC.Instagram` or `DNS`) and note the server name;
   count bytes each way; serve a snapshot every 10 seconds on a local socket;
   optionally act as the gateway for devices on a second interface.
-- **Does not:** record packets, block or slow anything, rewrite traffic, or
-  try to detect disguised traffic.
 - **Sees only** traffic that passes through the machine it runs on: its own,
   or, in gateway mode, that of the devices it is the gateway for. Content is
   encrypted almost everywhere, so you see which app and site, and how much,
@@ -233,8 +231,7 @@ When gateway mode starts, it:
 3. gives the interface its address (10.42.0.1/24 by default), with no gateway,
    so the machine's own internet stays on the uplink;
 4. turns on IPv4 forwarding while it runs;
-5. adds address translation towards the uplink, in a table of its own, with no
-   filtering;
+5. adds address translation towards the uplink, in a table of its own;
 6. starts dnsmasq on that interface only, handing out addresses and answering
    DNS (forwarded upstream, not logged).
 
@@ -327,7 +324,10 @@ make -C probe NDPI_PREFIX="$(brew --prefix ndpi)"   # macOS; on Linux, point it 
 .venv/bin/pytest
 ```
 
-The probe tests are skipped if the probe has not been built. Gateway mode is
+`make -C probe sanitize` builds `flowspool-probe-sanitize` with AddressSanitizer
+and UndefinedBehaviorSanitizer; point `FLOWSPOOL_PROBE` at it to run the probe
+tests, including `tests/test_probe_malformed.py`, under the sanitizers (CI does
+this on Linux). The probe tests are skipped if the probe has not been built. Gateway mode is
 tested with a fake system, so no root or VM is needed. Design decisions, their
 reasons and their sources are recorded in [DECISIONS.md](DECISIONS.md).
 

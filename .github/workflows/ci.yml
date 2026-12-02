@@ -71,11 +71,66 @@ jobs:
           make -j"$(nproc)"
           make install
 
-      - name: Build the probe
-        run: make -C probe NDPI_PREFIX="$NDPI_PREFIX"
+      - name: Build the probe (warnings are errors)
+        run: make -C probe strict NDPI_PREFIX="$NDPI_PREFIX"
 
       - name: Test
         run: pytest -q
+
+  sanitizers:
+    name: Probe with AddressSanitizer and UBSan, malformed inputs
+    runs-on: ubuntu-latest
+    env:
+      FLOWSPOOL_REQUIRE_PROBE: "1"
+      ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config libpcap-dev
+          echo "NDPI_PREFIX=$HOME/ndpi-$NDPI_VERSION" >> "$GITHUB_ENV"
+
+      - name: Cache nDPI
+        id: ndpi-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/ndpi-${{ env.NDPI_VERSION }}
+          key: ndpi-${{ env.NDPI_VERSION }}-${{ env.NDPI_SHA256 }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: nDPI (from the pinned release)
+        if: steps.ndpi-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o ndpi.tar.gz "https://github.com/ntop/nDPI/archive/refs/tags/$NDPI_VERSION.tar.gz"
+          echo "$NDPI_SHA256  ndpi.tar.gz" | sha256sum -c -
+          tar -xzf ndpi.tar.gz
+          cd "nDPI-$NDPI_VERSION"
+          ./autogen.sh
+          ./configure --prefix="$NDPI_PREFIX" --with-only-libndpi
+          make -j"$(nproc)"
+          make install
+
+      - name: Build the sanitizer probe (warnings are errors)
+        run: make -C probe sanitize NDPI_PREFIX="$NDPI_PREFIX"
+
+      - name: Probe tests and malformed inputs under the sanitizers
+        env:
+          FLOWSPOOL_PROBE: ${{ github.workspace }}/probe/flowspool-probe-sanitize
+        run: pytest -q tests/test_probe.py tests/test_probe_malformed.py
+
+      - name: Capabilities are dropped (as root)
+        env:
+          FLOWSPOOL_PROBE: ${{ github.workspace }}/probe/flowspool-probe-sanitize
+        run: sudo -E env "PATH=$PATH" PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider tests/test_probe_privileges.py
 
   checks:
     name: Shell script and service file

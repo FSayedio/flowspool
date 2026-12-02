@@ -1,0 +1,36 @@
+[Unit]
+Description=flowspool gateway mode (addresses and forwarding for a second interface)
+Documentation=https://github.com/FSayedio/flowspool
+After=network-online.target systemd-networkd.service
+Wants=network-online.target
+Before=flowspool.service
+
+[Service]
+Type=simple
+# Checks for another DHCP server, then sets up the LAN side, forwarding and
+# address translation. Fails, undoing its steps, if anything is wrong.
+ExecStartPre=/opt/flowspool/venv/bin/flowspool gateway up
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --log-facility=- --conf-file=/run/flowspool-gateway/dnsmasq.conf
+# Runs after dnsmasq stops, and after a failed start: puts the network back.
+ExecStopPost=/opt/flowspool/venv/bin/flowspool gateway down
+Restart=on-failure
+RestartSec=10
+
+# The run folder (dnsmasq's settings, its lease file and the gateway's state)
+# is root:flowspool, so `flowspool status` can count devices without root.
+Group=flowspool
+RuntimeDirectory=flowspool-gateway
+RuntimeDirectoryMode=0750
+# Keep the lease list when the service restarts (it is cleared when stopped).
+RuntimeDirectoryPreserve=restart
+
+# Root is needed to change addresses, forwarding and nftables. dnsmasq drops
+# to its own user once its sockets are open.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

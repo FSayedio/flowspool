@@ -1,0 +1,46 @@
+[Unit]
+Description=flowspool live flow snapshots
+Documentation=https://github.com/FSayedio/flowspool
+After=network-online.target flowspool-gateway.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=flowspool
+Group=flowspool
+ExecStartPre=/opt/flowspool/venv/bin/flowspool check-config
+ExecStart=/opt/flowspool/venv/bin/flowspool serve
+Restart=on-failure
+RestartSec=5
+
+# The socket and status file live in /run/flowspool, readable by the
+# flowspool group only.
+RuntimeDirectory=flowspool
+RuntimeDirectoryMode=0750
+UMask=0007
+
+# Packet capture needs CAP_NET_RAW and nothing else.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+
+# Everything else is locked down.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_PACKET AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

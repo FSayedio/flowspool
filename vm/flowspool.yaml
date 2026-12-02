@@ -1,0 +1,60 @@
+# Lima definition of the flowspool development VM: Debian 13 (trixie), arm64
+# on Apple silicon, using Apple's Virtualization.framework.
+#
+# Create:  limactl start --name=flowspool vm/flowspool.yaml
+# Or use:  scripts/vm.sh create
+#
+# This VM is a convenience for development on a Mac. flowspool itself runs on
+# any Debian 13 machine and does not depend on anything in this file.
+
+minimumLimaVersion: 2.0.0
+
+# Debian's official genericcloud images, as listed by Lima's own template.
+base:
+- template:_images/debian-13
+
+vmType: vz
+cpus: 2
+memory: 1GiB
+disk: 4GiB
+
+# Share nothing from the Mac. Code is copied in with `limactl copy`.
+mounts: []
+
+# Do not copy the VM's listening ports to the Mac. SSH has its own forward.
+portForwards:
+- guestIP: "0.0.0.0"
+  proto: any
+  ignore: true
+- guestIP: "127.0.0.1"
+  proto: any
+  ignore: true
+
+# Second interface (lima0 inside the VM), bridged to a USB Ethernet adapter
+# for the test router. It needs Lima's socket_vmnet helper and a network named
+# "router" in ~/.lima/_config/networks.yaml:
+#   router:
+#     mode: bridged
+#     interface: en6        # the adapter's name on the Mac (yours may differ)
+# Step by step: docs/mac-lab.md. Without a test router, create the VM with
+# `scripts/vm.sh create-basic`, which leaves this network out.
+networks:
+- lima: router
+
+# Lima's default container runtime is not needed.
+containerd:
+  system: false
+  user: false
+
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/sh
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends libndpi-bin tcpdump pipx

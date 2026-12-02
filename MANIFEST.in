@@ -1,0 +1,13 @@
+# Extra files for the source distribution (sdist), so it can be built, tested
+# and installed with the setup script. Captures never go in.
+include DECISIONS.md SNAPSHOT-FORMAT.md
+graft docs
+graft tests
+graft scripts
+graft probe
+graft systemd
+graft config
+graft vm
+exclude probe/flowspool-probe
+prune probe/flowspool-probe.dSYM
+global-exclude __pycache__ *.py[cod] *.pcap *.pcapng *.cap *.o .DS_Store

@@ -1,0 +1,34 @@
+# Captures, flow files and snapshot logs never go into the repository.
+# They contain real traffic. Only hand-written test data under tests/data/
+# is tracked; test captures are generated at test time.
+*.pcap
+*.pcapng
+*.cap
+*.pcap[0-9]*
+*.jsonl
+!tests/data/*.jsonl
+/*.csv
+/*.txt
+captures/
+snapshots/
+
+# Build output
+probe/flowspool-probe
+probe/*.o
+*.dSYM/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

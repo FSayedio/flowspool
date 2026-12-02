@@ -1,0 +1,36 @@
+# flowspool configuration. After changing it:
+#   flowspool check-config && sudo systemctl restart flowspool
+
+[capture]
+# The interface to watch. `ip -brief link` lists them.
+interface = eth0
+# Seconds between snapshots.
+snapshot_interval = 10
+
+[flows]
+# Most flows tracked at once; packets of new flows beyond this are counted
+# as "untracked" in each snapshot.
+max_flows = 100000
+# Seconds without a packet before a flow is reported as ended.
+tcp_idle = 300
+udp_idle = 120
+other_idle = 30
+
+[ndpi]
+# Which nDPI components to use: not-for-profit (all of them; allowed only
+# where flowspool earns no money, directly or indirectly) or lgpl (only the
+# LGPL components, which leaves out TLS, QUIC, DNS and DHCP detection).
+# See nDPI's README.license.md.
+licence = not-for-profit
+
+[gateway]
+# Gateway mode: hand out addresses on a second interface and forward those
+# devices' traffic to the uplink (see the README). To turn it on, set the
+# interfaces, set [capture] interface to the same lan_interface, set
+# enabled = true, then run: sudo scripts/setup.sh
+enabled = false
+# lan_interface = lima0
+# uplink_interface = eth0
+# address = 10.42.0.1/24
+# dhcp_range = 10.42.0.100-10.42.0.199
+# lease_time = 12h

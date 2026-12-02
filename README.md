@@ -17,6 +17,8 @@ TV or laptop is talking to, app by app. It records nothing to disk.
 It is the live companion to [flowreel](https://github.com/FSayedio/flowreel),
 which replays capture files.
 
+![flowspool watch printing a summary line every 10 seconds](https://raw.githubusercontent.com/FSayedio/flowspool/main/docs/screenshots/watch.svg)
+
 ## What it does and does not do
 
 - **Does:** track every flow on one interface; label it with nDPI 6.0
@@ -52,6 +54,8 @@ cd flowspool
 scripts/mac-lab.sh --dry-run     # shows every step; changes nothing
 scripts/mac-lab.sh               # asks before each change to the Mac
 ```
+
+![The Mac lab: a phone on a test router, bridged through the Mac into the flowspool VM](https://raw.githubusercontent.com/FSayedio/flowspool/main/docs/screenshots/lab.svg)
 
 `scripts/mac-lab.sh --no-router` sets up just the VM, and `--undo` removes it
 all again. [docs/mac-lab.md](docs/mac-lab.md) explains every step. After the
@@ -102,9 +106,7 @@ flowspool watch --summary   # one short line per snapshot; Ctrl-C to stop
 flowspool watch             # the full JSON, for a viewer or for jq
 ```
 
-```text
-14:02:20  16 flows (4 ended)  top: TLS.Github 558.2 KB, TLS.Wikipedia 135.5 KB, TLS 39.3 KB
-```
+![flowspool status with gateway mode on](https://raw.githubusercontent.com/FSayedio/flowspool/main/docs/screenshots/status.svg)
 
 At this point flowspool sees the machine's own traffic. To see other devices,
 continue with gateway mode.
@@ -309,7 +311,9 @@ but snapshots still contain addresses and the names of sites, so treat them
 with care, and only watch devices and networks you own or are allowed to.
 This repository contains no real traffic: test data uses addresses reserved
 for documentation and `.example` names, and test captures are written packet
-by packet by `tests/pcapgen.py`. Please do not attach snapshots or captures of
+by packet by `tests/pcapgen.py`. The screenshots are drawn by
+`scripts/make_screenshots.py` from nDPI's public sample captures, downloaded
+when the script runs and never stored here. Please do not attach snapshots or captures of
 your own traffic to issues.
 
 ## Development

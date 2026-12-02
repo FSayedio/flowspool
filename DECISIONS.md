@@ -697,6 +697,28 @@ Gateway mode (see above), with the bridged USB Ethernet adapter in the
 development VM. A phone on the test router gets its address from the VM, and
 flowspool shows its flows live.
 
+## 2026-12-03: Screenshots drawn from nDPI's public samples
+
+`docs/screenshots/watch.svg` (animated), `status.svg` and `lab.svg` are drawn
+by `scripts/make_screenshots.py`, in the same terminal style and colours as
+flowreel's screenshots.
+
+- The demo traffic is a timeline merged from eight of nDPI's public sample
+  captures (Instagram, WhatsApp, YouTube over QUIC, Spotify, Netflix, Telegram,
+  Reddit, Snapchat; `tests/cfgs/default/pcap` at nDPI tag 6.0), as if one phone
+  used them in turn. Long quiet stretches inside a sample are shortened so the
+  samples fit in one minute. The captures are downloaded when the script runs,
+  checked against fixed SHA-256 sums, and never stored in the repository;
+  flowreel's screenshots use the same kind of source.
+- The pictures show the output of the real probe and the real `summary_line`
+  and `flowspool status` code. Only the clock, the service's start time, the
+  lease file (two devices with documentation-style hardware addresses) and the
+  socket path shown are fixed by the script, so no local detail ends up in a
+  picture.
+- SVG, not GIF: sharp at any size, a few kilobytes, and GitHub shows its CSS
+  animation in a README. The watch picture shows each snapshot line in turn
+  and loops.
+
 ## 2026-12-03: No real traffic in the repository
 
 Capture files, flow files and snapshot logs are ignored by git from the first

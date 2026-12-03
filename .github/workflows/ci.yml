@@ -130,7 +130,13 @@ jobs:
       - name: Capabilities are dropped (as root)
         env:
           FLOWSPOOL_PROBE: ${{ github.workspace }}/probe/flowspool-probe-sanitize
-        run: sudo -E env "PATH=$PATH" PYTHONDONTWRITEBYTECODE=1 python -m pytest -q -p no:cacheprovider tests/test_probe_privileges.py
+        # sudo resets most of the environment, so pass what the tests need explicitly;
+        # with the REQUIRE settings, a missing probe or root fails instead of skipping.
+        run: >-
+          sudo env "PATH=$PATH" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"
+          "FLOWSPOOL_PROBE=$FLOWSPOOL_PROBE" FLOWSPOOL_REQUIRE_PROBE=1 FLOWSPOOL_REQUIRE_ROOT_TESTS=1
+          "ASAN_OPTIONS=$ASAN_OPTIONS" "UBSAN_OPTIONS=$UBSAN_OPTIONS" PYTHONDONTWRITEBYTECODE=1
+          python -m pytest -q -rs -p no:cacheprovider tests/test_probe_privileges.py
 
   checks:
     name: Shell script and service file

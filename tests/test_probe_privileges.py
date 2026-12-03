@@ -2,7 +2,8 @@
 `flowspool serve` once the probe is running.
 
 Needs root (to open a live capture) and Linux; skipped elsewhere. CI runs it
-with sudo.
+with sudo and sets FLOWSPOOL_REQUIRE_ROOT_TESTS and FLOWSPOOL_REQUIRE_PROBE, so
+there a missing probe or missing root fails instead of skipping.
 """
 
 from __future__ import annotations
@@ -17,6 +18,10 @@ from conftest import probe_path
 
 PROBE = probe_path()
 LINUX_ROOT = sys.platform == "linux" and os.geteuid() == 0
+if os.environ.get("FLOWSPOOL_REQUIRE_ROOT_TESTS") and not LINUX_ROOT:
+    raise RuntimeError("FLOWSPOOL_REQUIRE_ROOT_TESTS is set but this is not root on Linux")
+if os.environ.get("FLOWSPOOL_REQUIRE_PROBE") and PROBE is None:
+    raise RuntimeError("FLOWSPOOL_REQUIRE_PROBE is set but flowspool-probe was not found")
 pytestmark = pytest.mark.skipif(not LINUX_ROOT, reason="needs Linux and root")
 
 
